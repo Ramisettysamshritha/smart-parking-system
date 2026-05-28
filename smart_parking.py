@@ -14,6 +14,7 @@
 
 from queue import PriorityQueue
 from collections import deque
+import time
 
 
 # =========================================================
@@ -30,6 +31,12 @@ class ParkingSlot:
         self.is_vip = is_vip
         self.is_occupied = False
         self.vehicle_number = None
+
+        # =========================================================
+        # PARKING TIMER
+        # =========================================================
+
+        self.entry_time = None
 
     def __str__(self):
 
@@ -106,7 +113,7 @@ class SmartParkingSystem:
         }
 
     # =========================================================
-    # DISPLAY SLOTS
+    # DISPLAY PARKING SLOTS
     # =========================================================
 
     def display_slots(self):
@@ -177,7 +184,6 @@ class SmartParkingSystem:
 
     def heuristic(self, slot_id):
 
-        # Lower floor gets priority
         return self.slots[slot_id].floor
 
     def a_star_search(self, start=1):
@@ -215,15 +221,12 @@ class SmartParkingSystem:
 
         slot = self.slots[slot_id]
 
-        # Slot should not be occupied
         if slot.is_occupied:
             return False
 
-        # EV vehicles only in EV slots
         if vehicle_type == "EV" and not slot.is_ev:
             return False
 
-        # VIP vehicles only in VIP slots
         if vehicle_type == "VIP" and not slot.is_vip:
             return False
 
@@ -232,7 +235,6 @@ class SmartParkingSystem:
     # =========================================================
     # CO4 USED HERE:
     # Utility Function
-    # Decision Making
     # =========================================================
 
     def utility_function(self, slot_id):
@@ -241,14 +243,11 @@ class SmartParkingSystem:
 
         score = 100
 
-        # Better floor gets more score
         score -= slot.floor * 10
 
-        # EV slot bonus
         if slot.is_ev:
             score += 20
 
-        # VIP slot bonus
         if slot.is_vip:
             score += 15
 
@@ -257,14 +256,12 @@ class SmartParkingSystem:
     # =========================================================
     # CO6 USED HERE:
     # Hybrid AI Reasoning
-    # Combining Search + CSP + Utility
     # =========================================================
 
     def allocate_slot(self, vehicle_number, vehicle_type="NORMAL"):
 
         print("\nSearching for best parking slot...")
 
-        # Using A* Search
         slot_id = self.a_star_search()
 
         if slot_id is None:
@@ -272,7 +269,6 @@ class SmartParkingSystem:
             print("Parking Full")
             return
 
-        # Constraint Satisfaction
         if not self.constraint_check(slot_id, vehicle_type):
 
             found = False
@@ -289,11 +285,16 @@ class SmartParkingSystem:
                 print("No suitable slot found")
                 return
 
-        # Allocate Slot
         slot = self.slots[slot_id]
 
         slot.is_occupied = True
         slot.vehicle_number = vehicle_number
+
+        # =========================================================
+        # PARKING TIMER STARTS HERE
+        # =========================================================
+
+        slot.entry_time = time.time()
 
         utility = self.utility_function(slot_id)
 
@@ -303,17 +304,13 @@ class SmartParkingSystem:
         print(f"Allocated Slot : {slot_id}")
         print(f"Utility Score  : {utility}")
 
-        # =========================================================
-        # Explainable AI
-        # =========================================================
-
         print("\nReason:")
         print("- Nearest available slot selected")
         print("- Constraints satisfied")
         print("- Utility optimized")
 
     # =========================================================
-    # VEHICLE EXIT
+    # VEHICLE EXIT WITH TIMER
     # =========================================================
 
     def vehicle_exit(self, vehicle_number):
@@ -322,18 +319,41 @@ class SmartParkingSystem:
 
             if slot.vehicle_number == vehicle_number:
 
+                # =========================================================
+                # PARKING TIMER ENDS HERE
+                # =========================================================
+
+                exit_time = time.time()
+
+                total_seconds = exit_time - slot.entry_time
+
+                total_minutes = total_seconds / 60
+
+                total_hours = total_minutes / 60
+
+                if total_hours < 1:
+                    total_hours = 1
+
+                total_hours = round(total_hours)
+
+                total_cost = self.calculate_cost(total_hours)
+
                 slot.is_occupied = False
                 slot.vehicle_number = None
+                slot.entry_time = None
 
-                print(f"\nVehicle {vehicle_number} exited successfully")
+                print("\n========= VEHICLE EXIT =========")
+                print(f"Vehicle Number : {vehicle_number}")
+                print(f"Parking Time   : {total_minutes:.2f} minutes")
+                print(f"Parking Cost   : Rs.{total_cost}")
+
                 return
 
         print("\nVehicle not found")
 
     # =========================================================
     # CO5 USED HERE:
-    # Probability Based Prediction
-    # Bayesian Intuition
+    # Probability Prediction
     # =========================================================
 
     def predict_availability(self):
@@ -348,28 +368,26 @@ class SmartParkingSystem:
         probability = free_slots / len(self.slots)
 
         print("\n========= AVAILABILITY PREDICTION =========")
-        print(f"Probability of finding free slot: {probability:.2f}")
+        print(f"Probability of free slot: {probability:.2f}")
 
         if probability > 0.7:
-            print("High Parking Availability")
+            print("High Availability")
 
         elif probability > 0.4:
-            print("Medium Parking Availability")
+            print("Medium Availability")
 
         else:
-            print("Low Parking Availability")
+            print("Low Availability")
 
     # =========================================================
-    # PARKING COST
+    # PARKING COST CALCULATION
     # =========================================================
 
     def calculate_cost(self, hours):
 
         rate_per_hour = 50
 
-        total = rate_per_hour * hours
-
-        return total
+        return rate_per_hour * hours
 
 
 # =========================================================
@@ -386,10 +404,9 @@ while True:
     print("2. Allocate Parking Slot")
     print("3. Vehicle Exit")
     print("4. Predict Availability")
-    print("5. Calculate Parking Cost")
-    print("6. BFS Search")
-    print("7. DFS Search")
-    print("8. Exit")
+    print("5. BFS Search")
+    print("6. DFS Search")
+    print("7. Exit")
 
     choice = input("\nEnter your choice: ")
 
@@ -437,22 +454,10 @@ while True:
         parking.predict_availability()
 
     # =========================================================
-    # CALCULATE COST
-    # =========================================================
-
-    elif choice == '5':
-
-        hours = int(input("Enter Parking Hours: "))
-
-        total_cost = parking.calculate_cost(hours)
-
-        print(f"\nTotal Parking Cost = Rs.{total_cost}")
-
-    # =========================================================
     # BFS SEARCH
     # =========================================================
 
-    elif choice == '6':
+    elif choice == '5':
 
         slot = parking.bfs_search()
 
@@ -462,7 +467,7 @@ while True:
     # DFS SEARCH
     # =========================================================
 
-    elif choice == '7':
+    elif choice == '6':
 
         slot = parking.dfs_search()
 
@@ -472,7 +477,7 @@ while True:
     # EXIT
     # =========================================================
 
-    elif choice == '8':
+    elif choice == '7':
 
         print("\nExiting Smart Parking Allocation System")
         break
