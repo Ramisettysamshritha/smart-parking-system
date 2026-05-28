@@ -1,13 +1,16 @@
 # =========================================================
 # SMART PARKING ALLOCATION SYSTEM
 # =========================================================
-# AI PROJECT USING CO1 - CO6 CONCEPTS
+# TOTAL SLOTS = 48
+# RESERVED SLOTS = 5
+# NORMAL PARKING = Rs.50
+# RESERVED PARKING = Rs.60
 # =========================================================
 
 # =========================================================
 # CO1 USED HERE:
 # Agent Model
-# State Representation
+# State Space Representation
 # Graph Representation
 # Python Data Structures
 # =========================================================
@@ -23,14 +26,19 @@ import time
 
 class ParkingSlot:
 
-    def __init__(self, slot_id, floor, is_ev=False, is_vip=False):
+    def __init__(self, slot_id, floor):
 
         self.slot_id = slot_id
         self.floor = floor
-        self.is_ev = is_ev
-        self.is_vip = is_vip
+
         self.is_occupied = False
         self.vehicle_number = None
+
+        # =========================================================
+        # RESERVED SLOT
+        # =========================================================
+
+        self.is_reserved = False
 
         # =========================================================
         # PARKING TIMER
@@ -40,12 +48,19 @@ class ParkingSlot:
 
     def __str__(self):
 
+        if self.is_reserved:
+            status = "Reserved"
+
+        elif self.is_occupied:
+            status = "Occupied"
+
+        else:
+            status = "Free"
+
         return (
             f"Slot {self.slot_id} | "
             f"Floor {self.floor} | "
-            f"EV: {self.is_ev} | "
-            f"VIP: {self.is_vip} | "
-            f"Occupied: {self.is_occupied}"
+            f"Status: {status}"
         )
 
 
@@ -64,53 +79,48 @@ class SmartParkingSystem:
         self.create_graph()
 
     # =========================================================
-    # INITIALIZE SLOTS
+    # INITIALIZE 48 SLOTS
     # =========================================================
 
     def initialize_slots(self):
 
-        for i in range(1, 16):
+        # =========================================================
+        # RESERVED SLOT NUMBERS
+        # =========================================================
 
-            # EV Slots
-            is_ev = True if i in [2, 5, 8] else False
+        reserved_slots = [5, 11, 18, 27, 35]
 
-            # VIP Slots
-            is_vip = True if i in [1, 10] else False
+        for i in range(1, 49):
 
-            # Floors
-            floor = 1 if i <= 8 else 2
+            floor = 1 if i <= 24 else 2
 
-            self.slots[i] = ParkingSlot(
-                i,
-                floor,
-                is_ev,
-                is_vip
-            )
+            self.slots[i] = ParkingSlot(i, floor)
+
+            # =========================================================
+            # RESERVED SLOT ASSIGNMENT
+            # =========================================================
+
+            if i in reserved_slots:
+                self.slots[i].is_reserved = True
 
     # =========================================================
     # CO1 USED HERE:
-    # Graph Knowledge Representation
+    # GRAPH REPRESENTATION
     # =========================================================
 
     def create_graph(self):
 
-        self.graph = {
-            1: [2, 3],
-            2: [1, 4, 5],
-            3: [1, 6],
-            4: [2, 7],
-            5: [2, 8],
-            6: [3, 9],
-            7: [4, 10],
-            8: [5, 11],
-            9: [6, 12],
-            10: [7, 13],
-            11: [8, 14],
-            12: [9, 15],
-            13: [10],
-            14: [11],
-            15: [12]
-        }
+        for i in range(1, 49):
+
+            neighbors = []
+
+            if i - 1 >= 1:
+                neighbors.append(i - 1)
+
+            if i + 1 <= 48:
+                neighbors.append(i + 1)
+
+            self.graph[i] = neighbors
 
     # =========================================================
     # DISPLAY PARKING SLOTS
@@ -125,12 +135,13 @@ class SmartParkingSystem:
 
     # =========================================================
     # CO2 USED HERE:
-    # BFS SEARCH
+    # BFS SEARCH ALGORITHM
     # =========================================================
 
     def bfs_search(self, start=1):
 
         visited = set()
+
         queue = deque([start])
 
         while queue:
@@ -151,12 +162,13 @@ class SmartParkingSystem:
 
     # =========================================================
     # CO2 USED HERE:
-    # DFS SEARCH
+    # DFS SEARCH ALGORITHM
     # =========================================================
 
     def dfs_search(self, start=1):
 
         visited = set()
+
         stack = [start]
 
         while stack:
@@ -177,19 +189,20 @@ class SmartParkingSystem:
 
     # =========================================================
     # CO2 USED HERE:
-    # A* SEARCH
-    # Heuristic Function
-    # Priority Queue
+    # A* SEARCH ALGORITHM
+    # HEURISTIC FUNCTION
+    # PRIORITY QUEUE
     # =========================================================
 
     def heuristic(self, slot_id):
 
         return self.slots[slot_id].floor
 
-    def a_star_search(self, start=1):
+    def a_star_search(self):
 
         pq = PriorityQueue()
-        pq.put((0, start))
+
+        pq.put((0, 1))
 
         visited = set()
 
@@ -214,27 +227,35 @@ class SmartParkingSystem:
 
     # =========================================================
     # CO3 USED HERE:
-    # CSP - Constraint Satisfaction Problem
+    # CONSTRAINT SATISFACTION PROBLEM (CSP)
     # =========================================================
 
-    def constraint_check(self, slot_id, vehicle_type):
+    def constraint_check(self, slot_id, parking_type):
 
         slot = self.slots[slot_id]
 
+        # RESERVED VEHICLE
+        if parking_type == "RESERVED":
+
+            if not slot.is_reserved:
+                return False
+
+        # NORMAL VEHICLE
+        else:
+
+            if slot.is_reserved:
+                return False
+
+        # OCCUPIED SLOT CHECK
         if slot.is_occupied:
-            return False
-
-        if vehicle_type == "EV" and not slot.is_ev:
-            return False
-
-        if vehicle_type == "VIP" and not slot.is_vip:
             return False
 
         return True
 
     # =========================================================
     # CO4 USED HERE:
-    # Utility Function
+    # UTILITY FUNCTION
+    # DECISION MAKING
     # =========================================================
 
     def utility_function(self, slot_id):
@@ -243,24 +264,24 @@ class SmartParkingSystem:
 
         score = 100
 
+        # LOWER FLOOR PREFERRED
         score -= slot.floor * 10
-
-        if slot.is_ev:
-            score += 20
-
-        if slot.is_vip:
-            score += 15
 
         return score
 
     # =========================================================
     # CO6 USED HERE:
-    # Hybrid AI Reasoning
+    # HYBRID AI REASONING
+    # SEARCH + CSP + UTILITY
     # =========================================================
 
-    def allocate_slot(self, vehicle_number, vehicle_type="NORMAL"):
+    def allocate_slot(self, vehicle_number, parking_type):
 
         print("\nSearching for best parking slot...")
+
+        # =========================================================
+        # A* SEARCH
+        # =========================================================
 
         slot_id = self.a_star_search()
 
@@ -269,20 +290,25 @@ class SmartParkingSystem:
             print("Parking Full")
             return
 
-        if not self.constraint_check(slot_id, vehicle_type):
+        # =========================================================
+        # CSP CONSTRAINT CHECK
+        # =========================================================
+
+        if not self.constraint_check(slot_id, parking_type):
 
             found = False
 
             for sid in self.slots:
 
-                if self.constraint_check(sid, vehicle_type):
+                if self.constraint_check(sid, parking_type):
 
                     slot_id = sid
                     found = True
                     break
 
             if not found:
-                print("No suitable slot found")
+
+                print("No suitable slot available")
                 return
 
         slot = self.slots[slot_id]
@@ -291,7 +317,7 @@ class SmartParkingSystem:
         slot.vehicle_number = vehicle_number
 
         # =========================================================
-        # PARKING TIMER STARTS HERE
+        # TIMER START
         # =========================================================
 
         slot.entry_time = time.time()
@@ -300,17 +326,12 @@ class SmartParkingSystem:
 
         print("\n========= SLOT ALLOCATED =========")
         print(f"Vehicle Number : {vehicle_number}")
-        print(f"Vehicle Type   : {vehicle_type}")
+        print(f"Parking Type   : {parking_type}")
         print(f"Allocated Slot : {slot_id}")
         print(f"Utility Score  : {utility}")
 
-        print("\nReason:")
-        print("- Nearest available slot selected")
-        print("- Constraints satisfied")
-        print("- Utility optimized")
-
     # =========================================================
-    # VEHICLE EXIT WITH TIMER
+    # VEHICLE EXIT
     # =========================================================
 
     def vehicle_exit(self, vehicle_number):
@@ -320,7 +341,7 @@ class SmartParkingSystem:
             if slot.vehicle_number == vehicle_number:
 
                 # =========================================================
-                # PARKING TIMER ENDS HERE
+                # TIMER END
                 # =========================================================
 
                 exit_time = time.time()
@@ -336,7 +357,16 @@ class SmartParkingSystem:
 
                 total_hours = round(total_hours)
 
-                total_cost = self.calculate_cost(total_hours)
+                # =========================================================
+                # RESERVED = 60
+                # NORMAL = 50
+                # =========================================================
+
+                if slot.is_reserved:
+                    total_cost = total_hours * 60
+
+                else:
+                    total_cost = total_hours * 50
 
                 slot.is_occupied = False
                 slot.vehicle_number = None
@@ -353,7 +383,7 @@ class SmartParkingSystem:
 
     # =========================================================
     # CO5 USED HERE:
-    # Probability Prediction
+    # PROBABILITY BASED PREDICTION
     # =========================================================
 
     def predict_availability(self):
@@ -365,7 +395,7 @@ class SmartParkingSystem:
             if not slot.is_occupied:
                 free_slots += 1
 
-        probability = free_slots / len(self.slots)
+        probability = free_slots / 48
 
         print("\n========= AVAILABILITY PREDICTION =========")
         print(f"Probability of free slot: {probability:.2f}")
@@ -378,16 +408,6 @@ class SmartParkingSystem:
 
         else:
             print("Low Availability")
-
-    # =========================================================
-    # PARKING COST CALCULATION
-    # =========================================================
-
-    def calculate_cost(self, hours):
-
-        rate_per_hour = 50
-
-        return rate_per_hour * hours
 
 
 # =========================================================
@@ -426,13 +446,13 @@ while True:
 
         vehicle_number = input("Enter Vehicle Number: ")
 
-        vehicle_type = input(
-            "Enter Vehicle Type (NORMAL / EV / VIP): "
+        parking_type = input(
+            "Enter Parking Type (NORMAL / RESERVED): "
         ).upper()
 
         parking.allocate_slot(
             vehicle_number,
-            vehicle_type
+            parking_type
         )
 
     # =========================================================
@@ -488,4 +508,4 @@ while True:
 
     else:
 
-        print("\nInvalid Choice")
+        print("\nInvalid Choice")               
